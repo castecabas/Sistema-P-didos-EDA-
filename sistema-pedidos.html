@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistema de Pedidos · Simulador</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#09090f; --surface:#111119; --panel:#16161f; --border:#2a2a3a;
+  --accent:#00e5a0; --accent2:#7c5cfc; --accent3:#ff6b35; --warn:#ffca3a;
+  --text:#e8e8f0; --muted:#6b6b85;
+  --producer:#7c5cfc; --broker:#00e5a0; --consumer:#ff6b35;
+  --mono:'JetBrains Mono',monospace; --sans:'Syne',sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;z-index:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");pointer-events:none}
+
+/* ── HEADER ── */
+header{position:relative;z-index:10;padding:1.5rem 2.5rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:linear-gradient(180deg,#0d0d18 0%,transparent 100%)}
+.logo-area{display:flex;align-items:center;gap:1rem}
+.logo-icon{width:40px;height:40px;background:linear-gradient(135deg,var(--accent2),var(--accent));border-radius:10px;display:grid;place-items:center;font-size:1.1rem}
+.logo-text{font-size:.65rem;font-family:var(--mono);color:var(--muted);letter-spacing:.15em;text-transform:uppercase}
+.logo-title{font-size:1.05rem;font-weight:800;letter-spacing:-.02em}
+.badge{font-family:var(--mono);font-size:.62rem;padding:.2rem .65rem;border-radius:20px;border:1px solid var(--border);color:var(--muted);letter-spacing:.1em}
+.badge.live{border-color:var(--accent);color:var(--accent)}
+.badge.live::before{content:'● ';animation:blink 1.2s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+
+/* ── LAYOUT ── */
+.app{position:relative;z-index:1;display:grid;grid-template-columns:270px 1fr 290px;min-height:calc(100vh - 73px)}
+
+/* ── SIDEBAR (PRODUCER) ── */
+.sidebar{border-right:1px solid var(--border);padding:1.5rem;display:flex;flex-direction:column;gap:1.5rem;background:var(--surface);overflow-y:auto}
+.section-label{font-family:var(--mono);font-size:.58rem;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin-bottom:.6rem}
+.order-form{display:flex;flex-direction:column;gap:.6rem}
+.field-group{display:flex;flex-direction:column;gap:.3rem}
+.field-group label{font-size:.68rem;color:var(--muted);font-family:var(--mono)}
+.field-group select,.field-group input{background:var(--panel);border:1px solid var(--border);border-radius:7px;color:var(--text);font-family:var(--mono);font-size:.78rem;padding:.45rem .7rem;outline:none;width:100%;transition:border-color .2s}
+.field-group select:focus,.field-group input:focus{border-color:var(--accent2)}
+.field-group select option{background:var(--panel)}
+.btn-emit{margin-top:.25rem;padding:.6rem 1rem;border:none;border-radius:8px;background:linear-gradient(135deg,var(--accent2),#5b3fd4);color:#fff;font-family:var(--sans);font-weight:700;font-size:.82rem;cursor:pointer;transition:transform .15s,box-shadow .15s;box-shadow:0 4px 18px rgba(124,92,252,.3)}
+.btn-emit:hover{transform:translateY(-1px);box-shadow:0 6px 26px rgba(124,92,252,.45)}
+.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:.55rem}
+.stat-card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:.7rem}
+.stat-val{font-size:1.45rem;font-weight:800;line-height:1}
+.stat-lbl{font-family:var(--mono);font-size:.58rem;color:var(--muted);margin-top:.25rem;text-transform:uppercase;letter-spacing:.1em}
+.stat-card.c-producer .stat-val{color:var(--producer)}
+.stat-card.c-broker   .stat-val{color:var(--broker)}
+.stat-card.c-consumer .stat-val{color:var(--consumer)}
+.stat-card.c-warn     .stat-val{color:var(--warn)}
+
+/* ── CENTER (BROKER / EVENT BUS) ── */
+.center{display:flex;flex-direction:column}
+.center-top{padding:1.25rem 1.75rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--surface)}
+.center-title{font-size:.78rem;font-weight:700}
+.controls{display:flex;gap:.5rem;align-items:center}
+.btn-sm{padding:.3rem .7rem;border-radius:6px;border:1px solid var(--border);background:var(--panel);color:var(--muted);font-family:var(--mono);font-size:.62rem;cursor:pointer;transition:all .2s;letter-spacing:.05em}
+.btn-sm:hover{border-color:var(--accent);color:var(--accent)}
+.sim-toggle{display:flex;align-items:center;gap:.45rem;cursor:pointer;padding:.32rem .7rem;border:1px solid var(--border);border-radius:6px;background:var(--panel);transition:all .2s;font-family:var(--mono);font-size:.62rem;color:var(--muted)}
+.sim-toggle:hover{border-color:var(--accent2);color:var(--text)}
+.sim-toggle.active{border-color:var(--accent);background:rgba(0,229,160,.07);color:var(--accent)}
+.sim-dot{width:7px;height:7px;border-radius:50%;background:var(--muted);transition:background .2s}
+.sim-toggle.active .sim-dot{background:var(--accent);animation:blink 1s infinite}
+.pipeline{padding:1.5rem 1.75rem;display:flex;flex-direction:column;gap:1.5rem;flex:1}
+.bus-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:.65rem}
+.bus-title{font-size:.76rem;font-weight:700;display:flex;align-items:center;gap:.5rem}
+.bus-count{font-family:var(--mono);font-size:.66rem;background:rgba(0,229,160,.1);color:var(--broker);padding:.12rem .45rem;border-radius:4px}
+.event-stream{background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow-y:auto;max-height:380px;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.event-stream::-webkit-scrollbar{width:3px}
+.event-stream::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.event-row{display:grid;grid-template-columns:72px 150px 1fr 86px;align-items:center;padding:.52rem .9rem;border-bottom:1px solid var(--border);font-family:var(--mono);font-size:.69rem;animation:slideIn .3s cubic-bezier(.34,1.56,.64,1);transition:background .2s}
+.event-row:last-child{border-bottom:none}
+.event-row:hover{background:rgba(255,255,255,.025)}
+@keyframes slideIn{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:translateX(0)}}
+.ev-time{color:var(--muted);font-size:.62rem}
+.ev-type{padding:.17rem .5rem;border-radius:5px;font-size:.6rem;font-weight:600;letter-spacing:.04em;display:inline-block}
+.ev-type.ORDER_PLACED    {background:rgba(124,92,252,.15);color:var(--producer)}
+.ev-type.ORDER_VALIDATED {background:rgba(0,229,160,.12);color:var(--broker)}
+.ev-type.ORDER_ASSIGNED  {background:rgba(255,202,58,.12);color:var(--warn)}
+.ev-type.ORDER_DELIVERED {background:rgba(255,107,53,.12);color:var(--consumer)}
+.ev-type.ORDER_CANCELLED   {background:rgba(255,60,60,.12);color:#ff5555}
+.ev-type.PAYMENT_FAILED    {background:rgba(255,60,60,.18);color:#ff3333}
+.ev-type.STOCK_FAILED      {background:rgba(255,140,0,.15);color:#ff8c00}
+.ev-type.RIDER_UNAVAILABLE {background:rgba(200,80,200,.15);color:#d966d6}
+.ev-type.DELIVERY_TIMEOUT  {background:rgba(180,60,60,.15);color:#cc4444}
+.ev-payload{color:var(--text);font-size:.66rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 .4rem}
+.ev-badge{font-size:.58rem;padding:.12rem .45rem;border-radius:4px;background:rgba(0,229,160,.1);color:var(--broker)}
+.stream-empty{padding:2.5rem;text-align:center;color:var(--muted);font-family:var(--mono);font-size:.72rem}
+.stream-empty .ei{font-size:2rem;margin-bottom:.6rem;opacity:.3}
+.bottom-bar{padding:.85rem 1.75rem;border-top:1px solid var(--border);background:var(--surface);display:flex;align-items:center;gap:1.5rem;font-family:var(--mono);font-size:.62rem;color:var(--muted)}
+.tps-val{color:var(--accent);font-weight:700;font-size:.78rem}
+.tp-bar{width:70px;height:3px;background:var(--border);border-radius:2px;overflow:hidden;display:inline-block;vertical-align:middle;margin-left:.4rem}
+.tp-fill{height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:2px;transition:width .5s}
+
+/* ── RIGHT PANEL (CONSUMER) ── */
+.right-panel{border-left:1px solid var(--border);background:var(--surface);display:flex;flex-direction:column;overflow:hidden}
+.rp-header{padding:1.25rem 1.25rem .85rem;border-bottom:1px solid var(--border);font-size:.76rem;font-weight:700}
+.orders-list{flex:1;overflow-y:auto;padding:.85rem;display:flex;flex-direction:column;gap:.55rem;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.order-card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:.8rem;animation:cardIn .3s ease;transition:border-color .3s}
+@keyframes cardIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.order-card.s-placed    {border-left:3px solid var(--producer)}
+.order-card.s-validated {border-left:3px solid var(--broker)}
+.order-card.s-assigned  {border-left:3px solid var(--warn)}
+.order-card.s-delivered {border-left:3px solid var(--consumer);opacity:.55}
+.order-card.s-cancelled {border-left:3px solid #ff5555;opacity:.45}
+.oc-reason{font-family:var(--mono);font-size:.58rem;color:#ff5555;margin-top:.3rem;display:flex;align-items:center;gap:.3rem}
+.oc-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem}
+.oc-id{font-family:var(--mono);font-size:.65rem;color:var(--muted)}
+.oc-state{font-family:var(--mono);font-size:.58rem;padding:.12rem .45rem;border-radius:4px}
+.s-placed    .oc-state{background:rgba(124,92,252,.15);color:var(--producer)}
+.s-validated .oc-state{background:rgba(0,229,160,.12);color:var(--broker)}
+.s-assigned  .oc-state{background:rgba(255,202,58,.12);color:var(--warn)}
+.s-delivered .oc-state{background:rgba(255,107,53,.12);color:var(--consumer)}
+.s-cancelled .oc-state{background:rgba(255,60,60,.12);color:#ff5555}
+.oc-item{font-size:.8rem;font-weight:600;margin-bottom:.18rem}
+.oc-meta{font-family:var(--mono);font-size:.6rem;color:var(--muted);display:flex;gap:.8rem;flex-wrap:wrap}
+.oc-steps{display:flex;gap:2px;margin-top:.55rem}
+.oc-step{height:3px;flex:1;border-radius:2px;background:var(--border);transition:background .4s}
+.oc-step.done  {background:var(--accent)}
+.oc-step.active{background:var(--accent2);animation:pulse-s 1s infinite}
+.oc-step.err   {background:#ff5555}
+@keyframes pulse-s{0%,100%{opacity:1}50%{opacity:.35}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-area">
+    <div class="logo-icon">⚡</div>
+    <div>
+      <div class="logo-text">Simulador · Arquitectura de Eventos</div>
+      <div class="logo-title">Sistema de Pedidos</div>
+    </div>
+  </div>
+  <div style="display:flex;gap:.5rem;align-items:center">
+    <span class="badge">EDA v1.0</span>
+    <span class="badge live">SIMULACIÓN EN VIVO</span>
+  </div>
+</header>
+
+<div class="app">
+
+  <!-- ══════════════════════════════════════════
+       PRODUCER — genera eventos ORDER_PLACED
+       El usuario llena el formulario y pulsa
+       "Emitir", lo que escribe en el Event Bus.
+  ══════════════════════════════════════════ -->
+  <aside class="sidebar">
+    <div>
+      <div class="section-label">📦 Emitir Evento</div>
+      <div class="order-form">
+        <div class="field-group">
+          <label>PRODUCTO</label>
+          <select id="product">
+            <option>🍔 Hamburguesa Clásica</option>
+            <option>🍕 Pizza Margherita</option>
+            <option>🌮 Tacos al Pastor</option>
+            <option>🥗 Ensalada César</option>
+            <option>🍜 Ramen Tonkotsu</option>
+            <option>🥤 Combo Bebida</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label>CLIENTE</label>
+          <select id="client">
+            <option>Carlos M.</option><option>Daniela R.</option>
+            <option>Sergio P.</option><option>Valentina G.</option>
+            <option>Andrés L.</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label>PRECIO ($COP)</label>
+          <input type="number" id="price" value="18500" min="1000" step="500">
+        </div>
+        <div class="field-group">
+          <label>PRIORIDAD</label>
+          <select id="priority">
+            <option value="normal">Normal</option>
+            <option value="high">⚡ Alta</option>
+            <option value="low">⬇ Baja</option>
+          </select>
+        </div>
+        <button class="btn-emit" onclick="producerEmitOrder()">⚡ EMITIR ORDER_PLACED</button>
+      </div>
+    </div>
+    <div>
+      <div class="section-label">📊 Métricas del Sistema</div>
+      <div class="stats-grid">
+        <div class="stat-card c-producer"><div class="stat-val" id="statProduced">0</div><div class="stat-lbl">Producidos</div></div>
+        <div class="stat-card c-broker">  <div class="stat-val" id="statProcessed">0</div><div class="stat-lbl">Procesados</div></div>
+        <div class="stat-card c-consumer"><div class="stat-val" id="statDelivered">0</div><div class="stat-lbl">Entregados</div></div>
+        <div class="stat-card c-warn">    <div class="stat-val" id="statCancelled">0</div><div class="stat-lbl">Cancelados</div></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ══════════════════════════════════════════
+       BROKER — Event Bus / Cola de mensajes
+       Recibe eventos del Producer, los enruta
+       y muestra el flujo en tiempo real.
+  ══════════════════════════════════════════ -->
+  <div class="center">
+    <div class="center-top">
+      <div class="center-title">🔄 Pipeline de Eventos — Tiempo Real</div>
+      <div class="controls">
+        <div class="sim-toggle" id="simToggle" onclick="autoSimToggle()">
+          <div class="sim-dot"></div>AUTO-SIM
+        </div>
+        <button class="btn-sm" onclick="clearAll()">↺ LIMPIAR</button>
+      </div>
+    </div>
+    <div class="pipeline">
+      <div>
+        <div class="bus-header">
+          <div class="bus-title">⚡ Cola de Eventos <span class="bus-count" id="queueCount">0 procesando</span></div>
+          <span style="font-family:var(--mono);font-size:.6rem;color:var(--muted)">← más reciente primero</span>
+        </div>
+        <div class="event-stream" id="eventStream">
+          <div class="stream-empty"><div class="ei">📭</div>Sin eventos. Emite un pedido o activa AUTO-SIM.</div>
+        </div>
+      </div>
+    </div>
+    <div class="bottom-bar">
+      <span>THROUGHPUT:</span>
+      <span class="tps-val" id="tpsVal">0</span><span>ev/s</span>
+      <div class="tp-bar"><div class="tp-fill" id="tpFill" style="width:0%"></div></div>
+      <span style="margin-left:.5rem">LATENCIA: <span style="color:var(--accent)" id="latency">—</span></span>
+      <span>UPTIME: <span style="color:var(--accent2)" id="uptime">00:00</span></span>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════
+       CONSUMER — procesa eventos del Bus
+       Escucha ORDER_PLACED → ejecuta el pipeline
+       completo y muestra el estado de cada pedido.
+  ══════════════════════════════════════════ -->
+  <aside class="right-panel">
+    <div class="rp-header">🗂 Pedidos Activos</div>
+    <div class="orders-list" id="ordersList">
+      <div style="padding:2rem;text-align:center;color:var(--muted);font-family:var(--mono);font-size:.68rem">
+        <div style="font-size:1.8rem;opacity:.25;margin-bottom:.5rem">📋</div>Sin pedidos activos
+      </div>
+    </div>
+  </aside>
+
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+// ESTADO GLOBAL DEL SISTEMA
+// ─────────────────────────────────────────────
+const SYS = {
+  orders:      new Map(),
+  events:      [],
+  stats:       { produced:0, processed:0, delivered:0, cancelled:0 },
+  orderCounter: 1,
+  simInterval: null,
+  startTime:   Date.now(),
+  tpsBuffer:   [],
+};
+
+// ─────────────────────────────────────────────
+// DATOS DE DOMINIO
+// ─────────────────────────────────────────────
+const PRODUCTS = ['🍔 Hamburguesa Clásica','🍕 Pizza Margherita','🌮 Tacos al Pastor','🥗 Ensalada César','🍜 Ramen Tonkotsu','🥤 Combo Bebida'];
+const CLIENTS  = ['Carlos M.','Daniela R.','Sergio P.','Valentina G.','Andrés L.'];
+const RIDERS   = ['Rider #12','Rider #07','Rider #23','Rider #31','Rider #05'];
+
+const ORDER_PIPELINE_STEPS = ['placed','payment','validated','assigned','delivered'];
+
+const ORDER_STATE_LABELS = {
+  placed:'Recibido', payment:'Pago OK', validated:'Validado',
+  assigned:'Asignado', delivered:'Entregado', cancelled:'Cancelado'
+};
+
+const FAILURE_TYPES = {
+  PAYMENT_FAILED:    { icon:'💳', detail: ()   => randomPick(['Tarjeta declinada','Fondos insuficientes','Banco rechazó transacción','Timeout pasarela de pago']) },
+  STOCK_FAILED:      { icon:'📦', detail: (o)  => `Stock agotado — ${o.product}` },
+  RIDER_UNAVAILABLE: { icon:'🛵', detail: ()   => 'Sin riders disponibles en la zona' },
+  DELIVERY_TIMEOUT:  { icon:'⏱', detail: (o)  => `Límite de tiempo superado · ${o.client}` },
+};
+
+// ─────────────────────────────────────────────
+// UTILIDADES
+// ─────────────────────────────────────────────
+const currentTimestamp = () => new Date().toLocaleTimeString('es-CO',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const nextOrderId      = () => 'ORD-' + String(SYS.orderCounter++).padStart(4,'0');
+const randomInt        = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+const randomPick       = arr => arr[randomInt(0, arr.length - 1)];
+
+// ─────────────────────────────────────────────
+// BROKER — Event Bus
+// Recibe eventos del Producer y los despacha
+// al Consumer. Mantiene el log de eventos.
+// ─────────────────────────────────────────────
+function brokerPublishEvent(eventType, orderId, payload) {
+  SYS.events.unshift({ type: eventType, orderId, payload, time: currentTimestamp() });
+  if (SYS.events.length > 300) SYS.events.pop();
+  SYS.tpsBuffer.push(Date.now());
+  brokerRenderEventStream();
+  uiUpdateStats();
+}
+
+function brokerRenderEventStream() {
+  const streamEl = document.getElementById('eventStream');
+
+  const activeEventTypes = new Set(['ORDER_PLACED','PAYMENT_APPROVED','ORDER_VALIDATED']);
+  const inProgressCount  = SYS.events.filter(e => activeEventTypes.has(e.type)).length;
+  document.getElementById('queueCount').textContent = inProgressCount + ' procesando';
+
+  if (!SYS.events.length) {
+    streamEl.innerHTML = '<div class="stream-empty"><div class="ei">📭</div>Sin eventos. Emite un pedido o activa AUTO-SIM.</div>';
+    return;
+  }
+
+  const failureTypes = new Set(['PAYMENT_FAILED','STOCK_FAILED','RIDER_UNAVAILABLE','DELIVERY_TIMEOUT','ORDER_CANCELLED']);
+  streamEl.innerHTML = SYS.events.slice(0, 80).map(ev => {
+    const isFailed = failureTypes.has(ev.type);
+    const statusBadge = isFailed
+      ? `<span class="ev-badge" style="background:rgba(255,60,60,.12);color:#ff5555">cancelled</span>`
+      : `<span class="ev-badge">processed</span>`;
+    return `<div class="event-row">
+      <span class="ev-time">${ev.time}</span>
+      <span class="ev-type ${ev.type}">${ev.type}</span>
+      <span class="ev-payload" title="${ev.orderId} · ${ev.payload}">${ev.orderId} · ${ev.payload}</span>
+      <span>${statusBadge}</span>
+    </div>`;
+  }).join('');
+}
+
+// ─────────────────────────────────────────────
+// PRODUCER — genera eventos ORDER_PLACED
+// Lee el formulario del sidebar y publica
+// el primer evento en el Broker.
+// ─────────────────────────────────────────────
+function producerEmitOrder() {
+  const newOrder = {
+    id:       nextOrderId(),
+    product:  document.getElementById('product').value,
+    client:   document.getElementById('client').value,
+    price:    parseInt(document.getElementById('price').value) || 18500,
+    priority: document.getElementById('priority').value,
+    state:    'placed',
+    createdAt: currentTimestamp(),
+  };
+
+  SYS.orders.set(newOrder.id, newOrder);
+  SYS.stats.produced++;
+
+  // → publica en el Broker
+  brokerPublishEvent('ORDER_PLACED', newOrder.id, `${newOrder.product} · ${newOrder.client} · $${newOrder.price.toLocaleString()}`);
+  consumerRenderOrderCards();
+
+  // El Consumer escucha ORDER_PLACED y arranca el pipeline
+  setTimeout(() => consumerHandlePayment(newOrder.id), randomInt(600, 1200));
+}
+
+// ─────────────────────────────────────────────
+// CONSUMER — procesa los eventos del Broker
+// Cada función escucha un evento y ejecuta
+// su lógica de negocio antes de publicar
+// el siguiente evento de vuelta al Broker.
+// ─────────────────────────────────────────────
+
+function consumerCancelOrder(order, failureType) {
+  order.state        = 'cancelled';
+  order.cancelReason = failureType;
+  order.cancelDetail = FAILURE_TYPES[failureType].detail(order);
+  SYS.stats.cancelled++;
+  brokerPublishEvent(failureType, order.id, order.cancelDetail);
+  consumerRenderOrderCards();
+}
+
+// Escucha: ORDER_PLACED → verifica pago
+function consumerHandlePayment(orderId) {
+  const order = SYS.orders.get(orderId);
+  if (!order || order.state === 'cancelled') return;
+
+  if (Math.random() < 0.12) { consumerCancelOrder(order, 'PAYMENT_FAILED'); return; }
+
+  order.state = 'payment';
+  brokerPublishEvent('PAYMENT_APPROVED', orderId, `Pago aprobado · $${order.price.toLocaleString()} · ${order.client}`);
+  consumerRenderOrderCards();
+
+  // publica → escucha siguiente etapa
+  setTimeout(() => consumerHandleValidation(orderId), randomInt(500, 1000));
+}
+
+// Escucha: PAYMENT_APPROVED → valida stock
+function consumerHandleValidation(orderId) {
+  const order = SYS.orders.get(orderId);
+  if (!order || order.state === 'cancelled') return;
+
+  if (Math.random() < 0.08) { consumerCancelOrder(order, 'STOCK_FAILED'); return; }
+
+  order.state = 'validated';
+  SYS.stats.processed++;
+  brokerPublishEvent('ORDER_VALIDATED', orderId, `Validado OK · prioridad=${order.priority}`);
+  consumerRenderOrderCards();
+
+  setTimeout(() => consumerHandleRiderAssignment(orderId), randomInt(600, 1200));
+}
+
+// Escucha: ORDER_VALIDATED → asigna repartidor
+function consumerHandleRiderAssignment(orderId) {
+  const order = SYS.orders.get(orderId);
+  if (!order || order.state === 'cancelled') return;
+
+  if (Math.random() < 0.07) { consumerCancelOrder(order, 'RIDER_UNAVAILABLE'); return; }
+
+  order.state = 'assigned';
+  order.rider = randomPick(RIDERS);
+  brokerPublishEvent('ORDER_ASSIGNED', orderId, `Asignado a ${order.rider}`);
+  consumerRenderOrderCards();
+
+  setTimeout(() => consumerHandleDelivery(orderId), randomInt(1000, 2200));
+}
+
+// Escucha: ORDER_ASSIGNED → entrega al cliente
+function consumerHandleDelivery(orderId) {
+  const order = SYS.orders.get(orderId);
+  if (!order || order.state === 'cancelled') return;
+
+  if (Math.random() < 0.05) { consumerCancelOrder(order, 'DELIVERY_TIMEOUT'); return; }
+
+  order.state = 'delivered';
+  SYS.stats.delivered++;
+  brokerPublishEvent('ORDER_DELIVERED', orderId, `Entregado a ${order.client} ✓`);
+  consumerRenderOrderCards();
+}
+
+function consumerRenderOrderCards() {
+  const listEl = document.getElementById('ordersList');
+  const recentOrders = [...SYS.orders.values()].reverse().slice(0, 20);
+
+  if (!recentOrders.length) {
+    listEl.innerHTML = '<div style="padding:2rem;text-align:center;color:var(--muted);font-family:var(--mono);font-size:.68rem"><div style="font-size:1.8rem;opacity:.25;margin-bottom:.5rem">📋</div>Sin pedidos activos</div>';
+    return;
+  }
+
+  listEl.innerHTML = recentOrders.map(order => {
+    const currentStepIndex = ORDER_PIPELINE_STEPS.indexOf(order.state);
+
+    const stepBars = ORDER_PIPELINE_STEPS.map((_, stepIndex) => {
+      let cssClass = '';
+      if (order.state === 'cancelled') cssClass = stepIndex === 0 ? 'done' : stepIndex === 1 ? 'err' : '';
+      else if (stepIndex < currentStepIndex) cssClass = 'done';
+      else if (stepIndex === currentStepIndex) cssClass = 'active';
+      return `<div class="oc-step ${cssClass}"></div>`;
+    }).join('');
+
+    const cancelReasonHtml = order.cancelReason
+      ? `<div class="oc-reason">${FAILURE_TYPES[order.cancelReason].icon} ${order.cancelDetail}</div>`
+      : '';
+
+    return `<div class="order-card s-${order.state}">
+      <div class="oc-top">
+        <span class="oc-id">${order.id}</span>
+        <span class="oc-state">${ORDER_STATE_LABELS[order.state] || order.state}</span>
+      </div>
+      <div class="oc-item">${order.product}</div>
+      <div class="oc-meta">
+        <span>${order.client}</span>
+        <span>$${order.price.toLocaleString()}</span>
+        ${order.rider ? `<span>${order.rider}</span>` : ''}
+      </div>
+      ${cancelReasonHtml}
+      <div class="oc-steps">${stepBars}</div>
+    </div>`;
+  }).join('');
+}
+
+// ─────────────────────────────────────────────
+// UI — métricas y controles
+// ─────────────────────────────────────────────
+function uiUpdateStats() {
+  document.getElementById('statProduced').textContent  = SYS.stats.produced;
+  document.getElementById('statProcessed').textContent = SYS.stats.processed;
+  document.getElementById('statDelivered').textContent = SYS.stats.delivered;
+  document.getElementById('statCancelled').textContent = SYS.stats.cancelled;
+}
+
+setInterval(() => {
+  const now = Date.now();
+  SYS.tpsBuffer = SYS.tpsBuffer.filter(t => now - t < 5000);
+  const eventsPerSecond = (SYS.tpsBuffer.length / 5).toFixed(1);
+  document.getElementById('tpsVal').textContent = eventsPerSecond;
+  document.getElementById('tpFill').style.width = Math.min(parseFloat(eventsPerSecond) / 5 * 100, 100) + '%';
+
+  const secondsElapsed = Math.floor((now - SYS.startTime) / 1000);
+  const mm = String(Math.floor(secondsElapsed / 60)).padStart(2, '0');
+  const ss = String(secondsElapsed % 60).padStart(2, '0');
+  document.getElementById('uptime').textContent  = `${mm}:${ss}`;
+  document.getElementById('latency').textContent = SYS.events.length ? randomInt(9, 52) + ' ms' : '—';
+}, 1000);
+
+function autoSimToggle() {
+  const toggleEl = document.getElementById('simToggle');
+  if (SYS.simInterval) {
+    clearInterval(SYS.simInterval);
+    SYS.simInterval = null;
+    toggleEl.classList.remove('active');
+    return;
+  }
+
+  toggleEl.classList.add('active');
+
+  function autoProducerEmitRandomOrder() {
+    document.getElementById('product').value  = randomPick(PRODUCTS);
+    document.getElementById('client').value   = randomPick(CLIENTS);
+    document.getElementById('price').value    = randomInt(8000, 45000);
+    document.getElementById('priority').value = randomPick(['normal','normal','normal','high','low']);
+    producerEmitOrder();
+  }
+
+  autoProducerEmitRandomOrder();
+  SYS.simInterval = setInterval(autoProducerEmitRandomOrder, randomInt(1100, 2600));
+}
+
+function clearAll() {
+  SYS.orders.clear();
+  SYS.events = [];
+  SYS.stats  = { produced:0, processed:0, delivered:0, cancelled:0 };
+  if (SYS.simInterval) {
+    clearInterval(SYS.simInterval);
+    SYS.simInterval = null;
+    document.getElementById('simToggle').classList.remove('active');
+  }
+  brokerRenderEventStream();
+  consumerRenderOrderCards();
+  uiUpdateStats();
+}
+</script>
+</body>
+</html>
